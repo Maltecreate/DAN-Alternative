@@ -195,7 +195,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffd54a;outline-offse
   <div class="demo-note"><span><b>Demo mit erfundenen Bewohnern.</b> Nachbau zur Veranschaulichung, nicht mit DAN Touch verbunden.</span><span>Aufs Mikrofon tippen, sagen was du gemacht hast. Oder: „Alles wie geplant, außer …“</span></div>
 
   <div class="loadbar" id="loadbar" hidden><span id="loadtxt"></span><div class="bar"><i id="loadfill"></i></div></div>
-  <div class="setline"><label for="modelSel">Spracherkennung:</label><select id="modelSel"><option value="genau">Genau (ca. 80 MB, einmalig)</option><option value="schnell">Schnell (ca. 40 MB, ungenauer)</option></select></div>
+  <div class="setline"><label for="modelSel">Spracherkennung:</label><select id="modelSel"><option value="kb">Tastatur-Mikrofon (SwiftKey) – empfohlen</option><option value="schnell">Auf dem Gerät, klein (langsam, ungenau)</option><option value="genau">Auf dem Gerät, groß (sehr langsam)</option></select></div>
   <div class="app" aria-label="Nachgebaute DAN-Touch-Ansicht">
     <div class="titlebar"><span>DAN Touch (Nachbau) · Seniorenwohnanlage Musterhaus · Benutzer: DEMO</span><span>— ▢ ✕</span></div>
     <div class="menubar"><span>Datei</span><span>Bewohner</span><span>Listen und Statistiken</span><span>Extras</span><span>Hilfe</span></div>
@@ -301,7 +301,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffd54a;outline-offse
       <div class="dk-in"><input id="input" autocomplete="off" placeholder="Hier erscheint das Gesagte, oder tippen …" aria-label="Gesagter Text"><button class="dbtn" id="go">Los</button></div>
     </div>
     <div class="dk-r">
-      <span class="chip" id="engineChip">Erkennung: wird geladen</span>
+      <span class="chip" id="engineChip">Erkennung: Tastatur</span>
       <button class="dbtn sec" id="undoBtn">Rückgängig</button>
     </div>
   </div>
@@ -740,10 +740,11 @@ renderAll();sizeDock();
 say("Aufs Mikrofon tippen und sagen, was du gemacht hast.",["Zum Beispiel: ",{q:"Alles wie geplant, außer Mittagessen halbe Portion"},"."]);
 // ---------- Ein-Tipp-Mikrofon: Aufnahme im Browser + Whisper auf dem Gerät ----------
 const MODELS={genau:"Xenova/whisper-base",schnell:"Xenova/whisper-tiny"};
-let modelKey="genau";try{modelKey=localStorage.getItem("sa-model")||"genau";}catch(e){}
+let modelKey="kb";try{const v=localStorage.getItem("sa-model2");if(v)modelKey=v;}catch(e){}
 let asr=null,asrLoading=null,asrFor=null;
 function setLoad(txt,pct){const b=$("#loadbar");b.hidden=!txt;$("#loadtxt").textContent=txt||"";$("#loadfill").style.width=(pct||0)+"%";}
 function loadASR(){
+  if(modelKey==="kb")return Promise.reject(new Error("kb"));
   if(asr&&asrFor===modelKey)return Promise.resolve(asr);
   if(asrLoading&&asrFor===modelKey)return asrLoading;
   asrFor=modelKey;asr=null;
@@ -808,11 +809,13 @@ async function transcribe(chunks,sr,spoke){
     $("#input").value=text;handle(text);
   }catch(e){say("Die Spracherkennung hat nicht geklappt.",["Tippen geht trotzdem."]);}
 }
-$("#mic").onclick=()=>{if(busy)return;if(rec){rec.stop();return;}loadASR().catch(()=>{});startRec();};
+function kbMic(){$("#input").focus();say("Jetzt aufs Mikrofon deiner Tastatur tippen und sprechen.",["Wenn du still bist, wird es von selbst eingetragen."]);}
+function setChip(){$("#engineChip").textContent=modelKey==="kb"?"Erkennung: Tastatur":"Erkennung: auf dem Gerät";}
+$("#mic").onclick=()=>{if(busy)return;if(modelKey==="kb"){kbMic();return;}if(rec){rec.stop();return;}loadASR().catch(()=>{});startRec();};
 $("#modelSel").value=modelKey;
-$("#modelSel").onchange=e=>{modelKey=e.target.value;try{localStorage.setItem("sa-model",modelKey);}catch(_){}asrLoading=null;asr=null;loadASR().catch(()=>{});};
+$("#modelSel").onchange=e=>{modelKey=e.target.value;try{localStorage.setItem("sa-model2",modelKey);}catch(_){}asrLoading=null;asr=null;setChip();if(modelKey!=="kb")loadASR().catch(()=>{});};
 // Modell schon beim Öffnen laden, damit der erste Satz schnell geht
-loadASR().catch(()=>{});
+setChip();if(modelKey!=="kb")loadASR().catch(()=>{});
 })();
 </script>
 </body>
