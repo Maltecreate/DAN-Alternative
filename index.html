@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sprachabhaken Demo</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: Nachbau des DAN-Touch-Fensters (Tagesstruktur) oben, feste Sprachleiste unten, Vorschläge als Blatt darüber.
+   Bewusst ein einziges Erscheinungsbild (das vertraute Grün), unabhängig vom Hell/Dunkel-Modus. */
+:root{
+  --green:#1d7a24; --green-dk:#155c1a; --green-lt:#2c8f33; --win:#f3f3f3; --win-line:#b9c3b9;
+  --row:#eef4ee; --row-alt:#e6efe6; --row-sel:#2a6fd6; --row-sel-ink:#ffffff; --thead:#d9d6f0;
+  --ink:#111; --muted:#4d5a50; --ok:#1d7a24; --warn:#b35c00; --warn-bg:#fff1dc; --bp:#9a2470; --bp-bg:#fbe5f2; --yellow:#fff6c4;
+  --dock:#0f2e12; --dock-ink:#f2fbf3; --dock-muted:#a9c9ad; --accent:#36c24a; --rec:#e53935;
+  --font:"Atkinson Hyperlegible",Tahoma,"Segoe UI",system-ui,sans-serif; --mono:"IBM Plex Mono",Consolas,monospace;
+  color-scheme:light;
+}
+html,body{background:#cfd8cf;color:var(--ink)}
+body{font-family:var(--font);font-size:15px}
+.page{padding-block:12px 200px;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));display:grid;gap:12px;max-width:1400px;margin:0 auto}
+.demo-note{font-size:.85rem;color:#33413a;display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between}
+.demo-note b{color:#7a3d00}
+/* Fenster */
+.app{border:1px solid #6f7f71;border-radius:6px;overflow:hidden;background:var(--green);box-shadow:0 8px 30px rgba(0,0,0,.25);min-width:0}
+.titlebar{background:#fff;color:#222;font-size:.82rem;padding:6px 10px;display:flex;justify-content:space-between;gap:8px;white-space:nowrap;overflow:hidden}
+.titlebar span:first-child{overflow:hidden;text-overflow:ellipsis}
+.menubar{background:#fff;border-bottom:1px solid #ccc;font-size:.82rem;padding:2px 10px 5px;display:flex;gap:16px;color:#333;overflow:hidden;white-space:nowrap}
+.toolbar{height:34px;background:var(--green-lt);border-bottom:2px solid var(--green-dk)}
+.reshead{background:linear-gradient(#e4f3e4,#d3ead3);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:10px 12px;border-bottom:2px solid var(--green-dk)}
+.rh-l{display:grid;gap:4px;min-width:0}
+.rh-name{font-size:1.25rem;font-weight:700;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.rh-name small{font-size:.8rem;font-weight:400;color:var(--muted)}
+.rh-grid{display:grid;grid-template-columns:auto 1fr;gap:1px 14px;font-size:.82rem}
+.rh-grid span:nth-child(odd){color:var(--muted)}
+.rh-r{display:flex;gap:12px;align-items:flex-start}
+.rh-info{font-size:.8rem;color:#245a28;display:grid;gap:6px;text-align:right}
+.signals{display:flex;gap:4px;justify-content:flex-end}
+.signals i{width:16px;height:16px;border-radius:50%;border:1px solid #888;display:block}
+.avatar{width:74px;height:86px;border:1px solid #888;background:#bcd6bd;display:grid;place-items:center;font-size:1.6rem;font-weight:700;color:#24502a}
+.resnav{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap}
+.resnav button{font:inherit;font-size:.8rem;padding:3px 8px;border:1px solid #7d917f;background:#f6fbf6;border-radius:3px;cursor:pointer}
+.resnav button[aria-current="true"]{background:var(--green);color:#fff;border-color:var(--green-dk)}
+.tabs{display:flex;gap:3px;padding:6px 8px 0;background:var(--green);overflow-x:auto;scrollbar-width:thin}
+.tabs span{flex:none;font-size:.8rem;padding:4px 9px;border-radius:5px 5px 0 0;background:#d8e8d8;color:#222;border:1px solid #9fb59f;border-bottom:none}
+.tabs span.on{background:#fff;font-weight:700}
+.tabs span.y{background:#f0e38a}.tabs span.p{background:#efb6c6}.tabs span.v{background:#c9c4ef}
+.body{display:grid;grid-template-columns:190px minmax(0,1fr);gap:8px;padding:8px;background:var(--green)}
+.filters{background:#e8f1e8;border:1px solid var(--green-dk);padding:8px;font-size:.82rem;display:grid;gap:2px;align-content:start}
+.filters label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.filters hr{border:none;border-top:1px solid #9cb39c;margin:6px 0}
+.main{min-width:0;display:grid;gap:6px;align-content:start}
+.daterow{display:flex;gap:8px;flex-wrap:wrap;font-size:.82rem;color:#eaf6ea;align-items:center}
+.daterow .f{background:#fff;color:#222;padding:3px 8px;border:1px solid #888;min-width:110px;font-family:var(--mono);font-size:.8rem}
+.pinkbar{height:14px;background:#f2a0a0}
+.btnrow{display:flex;gap:6px;flex-wrap:wrap}
+.btnrow span{background:#f3f3f3;border:1px solid #888;font-size:.8rem;padding:3px 9px;color:#222}
+.tblwrap{overflow-x:auto;background:var(--green);border:1px solid var(--green-dk)}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:.84rem;background:#fff}
+th{background:var(--thead);text-align:left;font-weight:600;padding:4px 6px;border:1px solid #a8a4c8;white-space:nowrap}
+td{padding:6px;border:1px solid #c9d3c9;vertical-align:middle;background:var(--row)}
+tr:nth-child(even) td{background:var(--row-alt)}
+td.c{text-align:center;width:46px}
+td.num{font-family:var(--mono);font-size:.8rem;white-space:nowrap;text-align:right}
+td.mass{line-height:1.3}
+td.mass.bp{background:var(--yellow)}
+.okbox{width:22px;height:22px;border:2px solid #6a7a6c;border-radius:3px;display:inline-grid;place-items:center;font-weight:700;background:#fff;transition:transform .25s}
+.okbox.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.okbox.warn{background:var(--warn);border-color:var(--warn);color:#fff}
+.small{width:14px;height:14px;border:1px solid #7a7a7a;display:inline-block;background:#f5f5f5}
+.res{font-size:.78rem;color:#1d5a22;margin-top:3px;font-weight:700}
+.res.warn{color:var(--warn)}
+tr.pop td{animation:pop 1.4s ease-out}
+tr.pop .okbox{transform:scale(1.25)}
+@keyframes pop{0%{background:#b8f0bf}100%{}}
+tr.target td{background:#d9e8ff !important}
+@media (prefers-reduced-motion:reduce){tr.pop td{animation:none}.okbox{transition:none}}
+.statusbar{background:#e9e9e9;border-top:1px solid #aaa;font-size:.78rem;padding:4px 10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#333}
+@media (max-width:820px){.body{grid-template-columns:minmax(0,1fr)}.filters{display:none}.avatar{width:54px;height:62px;font-size:1.2rem}.rh-info{display:none}}
+/* Ersparnis */
+.save{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:820px){.save{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:#fff;border:1px solid #9fb29f;border-radius:8px;padding:10px 12px;display:grid;gap:2px}
+.kpi b{font-family:var(--mono);font-size:1.6rem;font-variant-numeric:tabular-nums;color:var(--green-dk)}
+.kpi span{font-size:.8rem;color:var(--muted)}
+.kpi.big{background:var(--green-dk);border-color:var(--green-dk)}
+.kpi.big b,.kpi.big span{color:#effaf0}
+.assume{font-size:.78rem;color:#33413a}
+details.more{background:#fff;border:1px solid #9fb29f;border-radius:8px;padding:10px 12px}
+details.more summary{cursor:pointer;font-weight:700}
+details.more ul{margin:8px 0 0;padding-left:1.1em;display:grid;gap:4px;font-size:.92rem}
+details.more q{font-weight:700;quotes:"„" "“"}
+.log{font-family:var(--mono);font-size:.78rem;display:grid;gap:3px;margin-top:8px}
+/* Sprachleiste */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--dock);color:var(--dock-ink);
+  padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));
+  padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));box-shadow:0 -8px 28px rgba(0,0,0,.35)}
+.dock-in{max-width:1400px;margin:0 auto;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+.mic{width:76px;height:76px;border-radius:50%;border:none;background:var(--accent);color:#06210a;display:grid;place-items:center;cursor:pointer;padding:0}
+.mic svg{width:36px;height:36px}
+.mic.live{background:var(--rec);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 12px rgba(229,57,53,.3)}}
+@media (prefers-reduced-motion:reduce){.mic.live{animation:none}}
+.dk{display:grid;gap:4px;min-width:0}
+.dk-a{font-size:1.15rem;font-weight:700}
+.dk-s{font-size:.9rem;color:var(--dock-muted)}
+.dk-s q{color:var(--dock-ink);font-weight:700;quotes:"„" "“"}
+.dk-in{display:flex;gap:8px}
+.dk-in input{flex:1;min-width:0;font:inherit;font-size:1rem;padding:10px 12px;border-radius:10px;border:1px solid #3d6a42;background:#173d1b;color:var(--dock-ink)}
+.dk-in input::placeholder{color:#8fb594}
+.dbtn{font:inherit;font-weight:700;border-radius:10px;border:none;padding:10px 16px;min-height:46px;cursor:pointer;background:var(--accent);color:#06210a}
+.dbtn.sec{background:#2a5530;color:var(--dock-ink)}
+.dbtn:disabled{opacity:.45;cursor:not-allowed}
+.dk-r{display:grid;gap:6px;justify-items:end}
+.chip{font-size:.78rem;padding:4px 10px;border-radius:999px;background:#1f4a24;color:var(--dock-ink);white-space:nowrap}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
+@media (max-width:620px){.dock-in{grid-template-columns:auto minmax(0,1fr)}.dk-r{display:none}.mic{width:64px;height:64px}}
+/* Vorschlagsblatt */
+.sheet{position:fixed;left:0;right:0;z-index:29;bottom:var(--dockh,120px);padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+.sheet-in{max-width:760px;margin:0 auto 10px;background:#fff;border-radius:14px;border:2px solid var(--green);box-shadow:0 10px 40px rgba(0,0,0,.35);padding:14px;display:grid;gap:10px;max-height:min(52vh,520px);overflow:auto}
+.sh-h{font-weight:700;font-size:1.1rem;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.sh-h span{font-size:.85rem;font-weight:400;color:var(--muted)}
+.prop{display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;border:2px solid #cfd9cf;border-radius:10px;background:#f7faf7;padding:10px 12px;cursor:pointer;min-height:58px}
+.prop[aria-pressed="true"]{border-color:var(--green);background:#e3f3e4}
+.prop .bx{flex:none;width:30px;height:30px;border-radius:6px;border:3px solid #8e9c90;display:grid;place-items:center;font-weight:700;color:#fff}
+.prop[aria-pressed="true"] .bx{background:var(--green);border-color:var(--green)}
+.prop .t{font-weight:700}
+.prop .s{font-size:.85rem;color:var(--muted)}
+.tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:3px}
+.tag{font-size:.74rem;font-weight:700;padding:2px 8px;border-radius:999px;background:#e3f3e4;color:var(--green-dk)}
+.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.bp{background:var(--bp-bg);color:var(--bp)}.tag.val{font-family:var(--mono);background:#eef}
+.sh-act{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.sh-act button{font:inherit;font-weight:700;font-size:1.05rem;min-height:54px;border-radius:10px;cursor:pointer;border:2px solid var(--green)}
+.sh-act .yes{background:var(--green);color:#fff}
+.sh-act .no{background:#fff;color:var(--green-dk)}
+.unklar{font-size:.85rem;color:var(--warn)}
+.tip{background:#fff6d6;border:1px solid #d9b44a;border-radius:8px;padding:10px 12px;font-size:.9rem;display:grid;gap:8px}
+.tip-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#tipUrl{font-family:var(--mono);font-size:.8rem;background:#fff;border:1px solid #ccc;padding:4px 8px;user-select:all;overflow-wrap:anywhere;min-width:0}
+#tipCopy{font:inherit;font-weight:700;border:none;border-radius:8px;background:var(--green);color:#fff;padding:8px 12px;cursor:pointer}
+/* Erledigungs-Fenster (Nachbau) */
+.mwin-back{position:fixed;inset:0;z-index:25;background:rgba(10,30,12,.35);display:grid;place-items:center;padding:12px;padding-bottom:calc(var(--dockh,130px) + 8px);overflow:auto}
+.mwin{width:min(760px,100%);background:var(--green);border:1px solid #444;box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:.86rem;color:#111;display:grid;gap:8px;padding-bottom:8px}
+.mw-title{background:#f4f4f4;color:#222;padding:6px 10px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #999}
+.mw-title .x{margin-left:auto}
+.mw-ico{width:16px;height:16px;display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.mw-ico i{background:#c62828;display:block}
+.mw-desc{margin:0 8px;background:linear-gradient(#e9e6f6,#dcd8ef);border:1px solid #8f8bb0;min-height:110px;max-height:170px;overflow:auto;padding:6px 8px;white-space:pre-line;line-height:1.35;font-size:.84rem}
+.mw-mid{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:8px;margin:0 8px}
+.grp{border:1px solid #9cc79f;margin:0;padding:6px 10px 10px;min-width:0}
+.grp legend{color:#e9f6ea;font-weight:700;padding:0 4px}
+.erl{display:grid;grid-template-columns:auto 1fr 70px auto 54px auto 46px;gap:6px 6px;align-items:center;color:#dfeee0}
+.fld{background:#fff;border:1px solid #777;min-height:24px;padding:2px 6px;font-family:var(--mono);font-size:.8rem;color:#111;overflow-wrap:anywhere;display:flex;align-items:center}
+.fld.ro{background:#e6e6e6}
+.fld.s{background:#dfe0f2}
+.fld.on{outline:2px solid #ffd54a}
+.mw-btns{display:grid;gap:6px;align-content:start}
+.mwb{background:#ececec;border:1px solid #888;padding:9px 8px;text-align:center;color:#222;transition:transform .15s}
+.mwb b{font-weight:700}
+.mwb .ok{color:#1d7a24}.mwb .cx{color:#c62828}
+.mwb.press{background:#1b5e20;color:#fff;transform:scale(.95);box-shadow:inset 0 2px 5px rgba(0,0,0,.5)}
+#mwNo.press{background:var(--warn);color:#fff}
+.xgrp{margin:0 8px}
+.xb{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;color:#dfeee0}
+.xb .full{grid-column:1/-1}
+.chk{display:inline-flex;gap:6px;align-items:center;margin-right:16px;color:#dfeee0}
+.chk i{width:15px;height:15px;background:#fff;border:1px solid #666;display:inline-grid;place-items:center;font-style:normal;font-weight:700;color:#1b5e20;font-size:.8rem}
+.chk.on i{outline:2px solid #ffd54a}
+.sel{position:relative;padding-right:22px}
+.sel::after{content:"▾";position:absolute;right:6px;color:#555}
+.mlist{background:#fff;border:1px solid #777;color:#111}
+.mlist div{display:flex;gap:8px;padding:5px 8px;border-bottom:1px solid #ccd}
+.mlist div:first-child{background:#e7e4f3;font-weight:700}
+.mlist .chk{color:#111}
+@media (max-width:640px){.mw-mid{grid-template-columns:minmax(0,1fr)}.mw-btns{grid-template-columns:repeat(3,1fr)}.erl{grid-template-columns:auto 1fr 64px}.erl .h{display:none}}
+@media (prefers-reduced-motion:reduce){.mwb{transition:none}}
+.dbtn.sec{background:#2a5530;color:var(--dock-ink)}
+
+
+*,*::before,*::after{box-sizing:border-box}html,body{margin:0}[hidden]{display:none!important}
+.loadbar{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fff7d6;border:1px solid #e6cf73;color:#3d3300;font-size:14px}
+.loadbar .bar{height:8px;border-radius:4px;background:#efe3a8;margin-top:6px;overflow:hidden}
+.loadbar .bar i{display:block;height:100%;width:0;background:#2f9e3a;transition:width .3s}
+.setline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;margin:0 0 10px}
+.setline select{font:inherit;padding:4px 6px;border-radius:6px}
+.lvlw{height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin:4px 0}
+.lvlw i{display:block;height:100%;width:100%;background:#7be08a;transform:scaleX(0);transform-origin:left;transition:transform .08s}
+</style>
+</head>
+<body>
+
+<div class="page">
+  <div class="demo-note"><span><b>Demo mit erfundenen Bewohnern.</b> Nachbau zur Veranschaulichung, nicht mit DAN Touch verbunden.</span><span>Aufs Mikrofon tippen, sagen was du gemacht hast. Oder: „Alles wie geplant, außer …“</span></div>
+
+  <div class="loadbar" id="loadbar" hidden><span id="loadtxt"></span><div class="bar"><i id="loadfill"></i></div></div>
+  <div class="setline"><label for="modelSel">Spracherkennung:</label><select id="modelSel"><option value="genau">Genau (ca. 80 MB, einmalig)</option><option value="schnell">Schnell (ca. 40 MB, ungenauer)</option></select></div>
+  <div class="app" aria-label="Nachgebaute DAN-Touch-Ansicht">
+    <div class="titlebar"><span>DAN Touch (Nachbau) · Seniorenwohnanlage Musterhaus · Benutzer: DEMO</span><span>— ▢ ✕</span></div>
+    <div class="menubar"><span>Datei</span><span>Bewohner</span><span>Listen und Statistiken</span><span>Extras</span><span>Hilfe</span></div>
+    <div class="toolbar"></div>
+    <div class="reshead">
+      <div class="rh-l">
+        <div class="rh-name"><span id="rhName"></span><small id="rhGeb"></small></div>
+        <div class="rh-grid" id="rhGrid"></div>
+        <div class="resnav" id="resnav"></div>
+      </div>
+      <div class="rh-r">
+        <div class="rh-info"><span id="rhSince"></span><div class="signals"><i style="background:#9fd6ff"></i><i style="background:#9be39b"></i><i style="background:#f4a3a3"></i><i style="background:#f6e07c"></i><i style="background:#2f9e3a"></i><i></i><i></i></div></div>
+        <div class="avatar" id="avatar" aria-hidden="true"></div>
+      </div>
+    </div>
+    <div class="tabs"><span class="v">Maßnahmenplan themenbezogen</span><span class="on">Tagesstruktur</span><span>Berichte</span><span>Vitalwerte</span><span class="p">Ernährung/Ausscheidung</span><span class="y">Diabetes / s.c. Injektionen</span><span>Risikoeinschätzung</span><span>Wunddokumentation</span><span class="y">Ärztliche Verordnungen</span><span>Therapien</span><span>Kalender</span></div>
+    <div class="body">
+      <aside class="filters" id="filters">
+        <label><input type="checkbox" checked disabled> Frühdienst</label>
+        <label><input type="checkbox" disabled> Spätdienst</label>
+        <label><input type="checkbox" disabled> Nachtdienst</label>
+        <label><input type="checkbox" checked disabled> täglich geplant</label>
+        <label><input type="checkbox" id="fDone" checked> Erledigt</label>
+        <hr>
+        <div id="katFilters" style="display:grid;gap:2px"></div>
+      </aside>
+      <div class="main">
+        <div class="daterow">Von: <span class="f" id="d1"></span><span class="f">07:00</span> Bis: <span class="f" id="d2"></span><span class="f">07:00</span><span class="f" style="min-width:60px">1 Tag</span></div>
+        <div class="pinkbar"></div>
+        <div class="btnrow"><span>Neue Maßnahme</span><span>✕</span><span>Drucken</span><span>Detailliert</span><span style="margin-left:auto">Gesamten Maßnahmenplan evaluieren</span></div>
+        <div class="tblwrap">
+          <table>
+            <thead><tr><th>OK</th><th>Bericht</th><th>Datum</th><th>Uhrzeit</th><th>Maßnahme</th><th>Min</th><th>Storniert</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="statusbar"><span id="sbLeft">Bereit</span><span id="sbRight"></span></div>
+  </div>
+
+  <section class="save" aria-label="Ersparnis">
+    <div class="kpi"><b id="kTaps">0</b><span>Tipps klassisch (geschätzt)</span></div>
+    <div class="kpi"><b id="kVoice">0</b><span>Tipps mit Sprache</span></div>
+    <div class="kpi"><b id="kMin">0,0</b><span>Minuten gespart in dieser Demo</span></div>
+    <div class="kpi big"><b id="kShift">–</b><span>Minuten pro Frühdienst gespart, hochgerechnet</span></div>
+  </section>
+  <p class="assume" id="assume"></p>
+
+  <details class="more">
+    <summary>Was man sagen kann</summary>
+    <ul>
+      <li><q>Alles wie geplant, außer Mittagessen halbe Portion und Duschen abgelehnt</q>: Der Rest wird auf einmal abgehakt, nur die Abweichungen gehen ins Fenster.</li>
+      <li><q>Kaffee und Kuchen, Kaffee 200 ml, Kuchen ganze Mahlzeit</q></li>
+      <li><q>Herr Beispiel Tee 150 ml getrunken</q>: Einfuhrprotokoll mit Getränk und Menge.</li>
+      <li><q>Herr Beispiel Toilettengang, Urin und Stuhlgang, Vorlage gewechselt</q>: Ausscheidungsart und Inkontinenzartikel.</li>
+      <li><q>Herr Beispiel umgelagert, 30 Grad links</q>: Positionswechsel mit Position.</li>
+      <li><q>Medikamente gegeben</q>: alle Medikamente der Uhrzeit werden gleichzeitig abgezeichnet.</li>
+      <li><q>Blutzucker 186, 4 Einheiten gespritzt</q> oder <q>Blutzucker 112, kein Insulin</q></li>
+      <li><q>Rückgängig</q>, <q>Zeig Herr Beispiel</q>, <q>Was fehlt bei Frau Probe?</q></li>
+    </ul>
+  </details>
+  <details class="more">
+    <summary>Protokoll und Absicherung</summary>
+    <ul>
+      <li>Jeder Eintrag hält fest, wer wann eingetragen hat und ob er per Sprache, wie geplant oder gleichzeitig abgezeichnet wurde. Mit „Rückgängig“ lässt sich alles zurücknehmen.</li>
+      <li>Im echten Betrieb liefe die Spracherkennung im Haus, damit keine Gesundheitsdaten nach außen gehen.</li>
+    </ul>
+    <div class="log" id="log"></div>
+  </details>
+</div>
+
+<div class="mwin-back" id="mwin" hidden>
+  <div class="mwin" role="dialog" aria-label="Erledigung">
+    <div class="mw-title"><span class="mw-ico" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Erledigung</span><span class="x">✕</span></div>
+    <div class="mw-desc" id="mwDesc"></div>
+    <div class="mw-mid">
+      <fieldset class="grp"><legend>Erledigung</legend>
+        <div class="erl">
+          <span>Geplant:</span><span class="fld ro" id="gD"></span><span class="fld ro" id="gT"></span><span class="h"></span><span class="h"></span><span class="h"></span><span class="h"></span>
+          <span>Erledigt:</span><span class="fld" id="eD"></span><span class="fld" id="eT"></span><span class="h">HDZ:</span><span class="fld s h" id="hdz"></span><span class="h">Aufwand:</span><span class="fld h" id="aufw"></span>
+        </div>
+      </fieldset>
+      <div class="mw-btns">
+        <span class="mwb"><span class="cx">✖</span> Abbrechen</span>
+        <span class="mwb" id="mwOk"><span class="ok">✔</span> <b>Erledigt !!</b></span>
+        <span class="mwb" id="mwNo"><span class="cx">⊘</span> Nicht erledigt</span>
+      </div>
+    </div>
+    <fieldset class="grp xgrp" id="mwExtra" hidden><legend id="mwExtraT"></legend><div class="xb" id="mwExtraBody"></div></fieldset>
+  </div>
+</div>
+
+<div class="dock" id="dock">
+  <div class="dock-in">
+    <button class="mic" id="mic" aria-label="Mikrofon einschalten">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+    <div class="dk">
+      <div class="lvlw"><i id="lvl"></i></div>
+      <div class="dk-a" id="dkA">Sag, was du gemacht hast.</div>
+      <div class="dk-s" id="dkS"></div>
+      <div class="dk-in"><input id="input" autocomplete="off" placeholder="Hier erscheint das Gesagte, oder tippen …" aria-label="Gesagter Text"><button class="dbtn" id="go">Los</button></div>
+    </div>
+    <div class="dk-r">
+      <span class="chip" id="engineChip">Erkennung: wird geladen</span>
+      <button class="dbtn sec" id="undoBtn">Rückgängig</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- Testdaten (erfunden) ----------
+const RES=[
+ {id:"r1",anrede:"Frau",vor:"Erika",nach:"Mustermann",geb:"03.05.1941",zi:"104 (EZ)",zin:"104",pg:4,wb:"WB 1, Rosengarten",since:"Vollstationäre Pflege ab 01.02.2025"},
+ {id:"r2",anrede:"Herr",vor:"Karl",nach:"Beispiel",geb:"17.11.1936",zi:"107 (EZ)",zin:"107",pg:4,wb:"WB 1, Rosengarten",since:"Vollstationäre Pflege ab 12.09.2024"},
+ {id:"r3",anrede:"Frau",vor:"Helga",nach:"Probe",geb:"22.08.1944",zi:"112 (DZ)",zin:"112",pg:3,wb:"WB 1, Rosengarten",since:"Vollstationäre Pflege ab 05.06.2026"}
+];
+// typ: trinken | essen | kuk | bz | rr | ausscheidung | bewegung | med | einfach
+const M=(rid,k,zeit,titel,text,kat,min,kw,typ)=>({id:rid+"-"+k,rid,zeit,titel,text,kat,min,kw,typ:typ||"einfach"});
+const KW={
+ med:["medikament","tablette","medis","tabletten"],
+ wasch:["wasch","gewaschen","körperpflege","koerperpflege","grundpflege"],
+ dusch:["dusch","geduscht"],
+ kleid:["angezogen","anzieh","ankleid","umgezogen"],
+ frueh:["frühstück","fruehstueck"], mittag:["mittag"], abend:["abendessen","abendbrot"],
+ kuk:["kuchen","kaffee und","zwischenmahlzeit","kaffeetrinken"],
+ trink:["getrunken","trink","einfuhr"],
+ bz:["blutzucker","bz ","zucker"], rr:["blutdruck","rr ","puls"],
+ aus:["inkontinenz","inko","vorlage","toilette","toilettengang","urin","wasser gelassen","stuhlgang","durchfall","ausscheidung","eingenässt","eingenaesst","pants"],
+ lager:["lager","umgelagert","position","gedreht","rückenlage","rueckenlage","seitenlage","mikrobewegung"],
+ geh:["gehtraining","spazier","rollator","gelaufen","flur"],
+ kompr:["kompression","strümpfe","struempfe","strumpf"],
+ gespr:["gespräch","gespraech","unterhalten","ansprache"],
+ gruppe:["gedächtnis","gedaechtnis","gruppe","gruppenangebot"]
+};
+const TS_MED="TS - Umgang mit Medikamenten\n- Bew. bekommt die Medikamente von PK hingestellt, Einnahme in Anwesenheit von PFK.\n- Verabreichung durch PFK nach 10-R-Regel (richtige Person, richtiges Medikament, richtige Dosis, richtige Applikationsart, richtiger Zeitpunkt …).\n- PFK hält ein Glas Wasser bereit.\n- Ablehnung wird akzeptiert und dokumentiert.";
+const EINFUHR="EA - Einfuhrprotokoll:\nFrühstück: 1 Tasse Kaffee mit Milch (200 ml)\nZwischenmahlzeit: 1 Glas Saft/Wasser (200 ml)\nMittagessen: 1 Glas Saft/Wasser (200 ml)\nKaffee: 1 Tasse Kaffee mit Milch\nAbendessen: 1 Tasse Tee/Wasser (200 ml)\nHilfsmittel: Schnabeltasse\nHilfestellung: Bereitstellung der Getränke erfolgt durch PK.";
+const MASS=[
+ M("r1","bz","07:00","Blutzucker","BZ-Kontrolle vor dem Frühstück.\nInsulin (Actrapid) nach Korrekturschema laut ärztlicher Verordnung.","Diabetes",5,KW.bz,"bz"),
+ M("r1","koerper","07:15","Körperpflege","KP: Teilwaschung am Waschbecken.\nRessourcen: BW wäscht Gesicht und Oberkörper selbst.\nHilfestellung: Unterstützung bei Rücken, Beinen und Füßen.","Körperpflege",15,KW.wasch),
+ M("r1","kleiden","07:40","An- und Auskleiden","Unterstützung beim Anziehen von Strümpfen und Schuhen, Kleidung selbst auswählen lassen.","Körperpflege",8,KW.kleid),
+ M("r1","medA","08:00","Metformin 500 mg","Metformin 500 mg Filmtabl. (N3) laut AVO und VUG\nVerabreichung: täglich; mo 1, ab 1 Stück (Tabletten)","Behandlungspflege",2,KW.med.concat(["metformin"]),"med"),
+ M("r1","medB","08:00","Ramipril 5 mg","Ramipril 5 mg Tabl. (N2) laut AVO und VUG\nVerabreichung: täglich; mo 1 Stück (Tabletten)","Behandlungspflege",1,KW.med.concat(["ramipril"]),"med"),
+ M("r1","fruehst","08:15","Frühstück","Mahlzeit im Speisesaal, Brot vorschneiden, Diabeteskost.","Ernährung / Ausscheid.",10,KW.frueh,"essen"),
+ M("r1","bz2","11:30","Blutzucker","BZ-Kontrolle vor dem Mittagessen.\nInsulin nach Korrekturschema.","Diabetes",5,KW.bz,"bz"),
+ M("r1","mittag","12:00","Mittagessen","Mahlzeit im Speisesaal, Diabeteskost.","Ernährung / Ausscheid.",15,KW.mittag,"essen"),
+ M("r1","kuk","14:00","Kaffee und Kuchen","Zwischenmahlzeit im Gemeinschaftsraum, Getränk anbieten, Menge erfassen.","Ernährung / Ausscheid.",10,KW.kuk,"kuk"),
+ M("r1","trinken","ganztags","Einfuhrprotokoll",EINFUHR,"Ernährung / Ausscheid.",0,KW.trink,"trinken"),
+ M("r2","koerper","07:00","Körperpflege im Bett","Ganzwaschung im Bett durch PFK.\nHautbeobachtung (Steiß, Fersen), Hautpflege.","Körperpflege",25,KW.wasch),
+ M("r2","aus","07:30","Toilettengänge","EA - Toilettengänge:\nBew. trägt einen TUDK.\nRessourcen: Bew. ist RS mobil.\nHilfestellung: PP unterstützt bei der Intimpflege.\nHilfsmittel: Hygieneartikel","Ernährung / Ausscheid.",10,KW.aus,"ausscheidung"),
+ M("r2","rr","07:45","Blutdruck messen","RR und Puls messen, Werte in Vitalwerte übernehmen.","Vitalwerte",3,KW.rr,"rr"),
+ M("r2","medA","08:00","Metoprolol 47,5 mg","Metoprolol Succinat 47,5 mg Retardtabl. (N3) laut AVO und VUG\nVerabreichung: täglich; mo 1 Stück (Tabletten)","Behandlungspflege",1,KW.med.concat(["metoprolol"]),"med"),
+ M("r2","medB","08:00","Dabigatran 110 mg","Dabigatran 110 mg Hartkapseln laut KH-Bericht übernommen\nVerabreichung: täglich; mo 1 Stück (Kapseln)","Behandlungspflege",1,KW.med.concat(["dabigatran"]),"med"),
+ M("r2","medC","08:00","Kaliumcitrat-Granulat","Kaliumcitrat-Granulat einschl. Indikatorpapier\n1 Messlöffel = 2,5 g Granulat\nVerabreichung: täglich; ab 1 Messkappe (Granulat)","Behandlungspflege",1,KW.med.concat(["granulat","kalium"]),"med"),
+ M("r2","fruehst","08:15","Frühstück anreichen","Oberkörper hoch lagern, Frühstück anreichen, Schnabelbecher.","Ernährung / Ausscheid.",20,KW.frueh,"essen"),
+ M("r2","lagerung","alle 2-3 Std.","Positionswechsel","Positionswechsel\nBewegungsplan:\nHilfsmittel im Einsatz: Antidekubituskissen\nPositionierungsarten: Mikrobewegung im Rollstuhl, im Bett 30°-Lagerung links/rechts\nLagerungsintervalle: alle 2-3 h\nGenaue Hautbeobachtung, bei positivem Fingertest sofort Info an PFK und HA.","Prophylaxen",5,KW.lager,"bewegung"),
+ M("r2","kuk","14:00","Kaffee und Kuchen","Zwischenmahlzeit anreichen, Schnabelbecher.","Ernährung / Ausscheid.",15,KW.kuk,"kuk"),
+ M("r2","trinken","ganztags","Einfuhrprotokoll",EINFUHR,"Ernährung / Ausscheid.",0,KW.trink,"trinken"),
+ M("r3","kompr","07:00","Kompressionsstrümpfe","Kompressionsstrümpfe Kl. II vor dem Aufstehen anziehen, Haut kontrollieren.","Behandlungspflege",5,KW.kompr),
+ M("r3","koerper","07:30","Duschen","Duschen mit Anleitung, Duschhocker, Haare waschen dienstags.","Körperpflege",15,KW.dusch.concat(KW.wasch)),
+ M("r3","medA","08:00","Pantoprazol 40 mg","Pantoprazol 40 mg magensaftresistente Tabl. (N2) vor den Mahlzeiten\nVerabreichung: täglich 07:00 Uhr 1 Stück","Behandlungspflege",1,KW.med.concat(["pantoprazol"]),"med"),
+ M("r3","medB","08:00","Valproat 300 mg","Valproat 300 mg ret. laut AVO und VUG\nVerabreichung: 2,5-0-2,5 (Tabletten)","Behandlungspflege",1,KW.med.concat(["valproat"]),"med"),
+ M("r3","ts","08:00","Umgang mit Medikamenten",TS_MED,"Tagesstruktur",3,["umgang mit medikamenten"]),
+ M("r3","fruehst","08:15","Frühstück","Mahlzeit im Speisesaal.","Ernährung / Ausscheid.",10,KW.frueh,"essen"),
+ M("r3","mobil","10:00","Gehtraining","Mit Rollator über den Flur, Sturzprophylaxe.","Mobilität",15,KW.geh),
+ M("r3","mittag","12:00","Mittagessen","Mahlzeit im Speisesaal.","Ernährung / Ausscheid.",15,KW.mittag,"essen"),
+ M("r3","gruppe","14:30","Gedächtnistraining","Gruppenangebot im Gemeinschaftsraum.","Tagesstruktur",45,KW.gruppe),
+ M("r3","trinken","ganztags","Einfuhrprotokoll",EINFUHR,"Ernährung / Ausscheid.",0,KW.trink,"trinken")
+];
+const byId=Object.fromEntries(MASS.map(m=>[m.id,m]));
+const resById=Object.fromEntries(RES.map(r=>[r.id,r]));
+const resName=r=>r.anrede+" "+r.nach;
+const KATS=[...new Set(MASS.map(m=>m.kat))];
+const NEEDS_VALUE=new Set(["trinken","bz","rr"]);
+const SEC_CLASSIC=15, SEC_VOICE=4, SHIFT_RES=12, SHIFT_MASS=8;
+
+const state={open:"r1",done:{},lastBatch:[],log:[],taps:0,vtaps:0,secSaved:0,kats:new Set(KATS),showDone:true};
+let sample=null,dict=null;
+
+const today=new Date();const fmt=d=>String(d.getDate()).padStart(2,"0")+"."+String(d.getMonth()+1).padStart(2,"0")+"."+d.getFullYear();
+$("#d1").textContent=fmt(today);$("#d2").textContent=fmt(new Date(today.getTime()+864e5));
+function now(){const d=new Date();return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
+const planTime=m=>/^\d{2}:\d{2}$/.test(m.zeit)?m.zeit:now();
+
+function summary(v){
+  const p=[];
+  if(v.abgelehnt)p.push("Getränk abgelehnt");
+  if(v.getraenk||v.menge)p.push([v.getraenk,v.menge?v.menge+" ml":""].filter(Boolean).join(" "));
+  if(v.speise||v.portion)p.push([v.speise,v.portion].filter(Boolean).join(" "));
+  if(v.wert)p.push(v.wert);if(v.insulin)p.push(v.insulin);
+  if(v.rr)p.push(v.rr);if(v.puls)p.push("Puls "+v.puls);
+  const a=[v.ohne?"ohne Ausscheidung":"",v.urin?"Urin":"",v.stuhl?"Stuhlgang":"",v.durchfall?"Durchfall":""].filter(Boolean);if(a.length)p.push(a.join(", "));
+  if(v.artikel)p.push(v.artikel);if(v.position)p.push(v.position);
+  if(v.mitMed&&v.mitMed.length)p.push("gleichzeitig abgezeichnet: "+v.mitMed.length);
+  if(v.plan)p.push("wie geplant");
+  if(v.bemerkung)p.push("Bericht: "+v.bemerkung);
+  return p.join(" · ");
+}
+
+// ---------- Anzeige ----------
+function renderHead(){
+  const r=resById[state.open];
+  $("#rhName").textContent=r.anrede+" "+r.nach+", "+r.vor;$("#rhGeb").textContent="Geb.-Dat.: "+r.geb;
+  const g=$("#rhGrid");g.replaceChildren();
+  [["Pflegegrad:","PG "+r.pg],["Zimmer:",r.zi],["Wohnbereich:",r.wb]].forEach(([a,b])=>g.append(el("span",null,a),el("span",null,b)));
+  $("#rhSince").textContent="<< "+r.since;$("#avatar").textContent=r.vor[0]+r.nach[0];
+  const n=$("#resnav");n.replaceChildren();
+  RES.forEach(x=>{const ms=MASS.filter(m=>m.rid===x.id);const d=ms.filter(m=>state.done[m.id]).length;
+    const b=el("button",null,x.nach+" "+d+"/"+ms.length);b.setAttribute("aria-current",String(x.id===state.open));b.onclick=()=>{state.open=x.id;renderAll();};n.append(b);});
+}
+function renderFilters(){
+  const f=$("#katFilters");if(f.childElementCount)return;
+  KATS.forEach(k=>{const l=el("label");const c=el("input");c.type="checkbox";c.checked=true;c.onchange=()=>{c.checked?state.kats.add(k):state.kats.delete(k);renderRows();};l.append(c,document.createTextNode(" "+k));f.append(l);});
+  $("#fDone").onchange=e=>{state.showDone=e.target.checked;renderRows();};
+}
+function renderRows(pop,target){
+  const tb=$("#rows");tb.replaceChildren();
+  const pops=new Set([].concat(pop||[]));
+  MASS.filter(m=>m.rid===state.open&&state.kats.has(m.kat)&&(state.showDone||!state.done[m.id])).forEach(m=>{
+    const d=state.done[m.id];
+    const tr=el("tr");if(pops.has(m.id))tr.className="pop";else if(target===m.id)tr.className="target";
+    const ok=el("td","c");const box=el("span","okbox"+(d?(d.status==="erledigt"?" ok":" warn"):""),d?(d.status==="erledigt"?"✓":"✗"):"");
+    box.setAttribute("role","img");box.setAttribute("aria-label",d?(d.status==="erledigt"?"erledigt":"nicht erledigt"):"offen");ok.append(box);
+    const ber=el("td","c");const bs=el("span","small");if(d&&d.v.bemerkung)bs.style.background="#f0b35c";ber.append(bs);
+    const dat=el("td","num",fmt(today));const z=el("td","num",m.zeit);
+    const ms=el("td","mass"+(m.kat==="Behandlungspflege"?" bp":""));ms.append(document.createTextNode(m.text.replace(/\n/g," ")));
+    if(d){const s=summary(d.v);ms.append(el("div","res"+(d.status==="erledigt"?"":" warn"),(d.status==="erledigt"?"✓ Erledigt ":"✗ Nicht erledigt ")+d.v.uhrzeit+(s?" · "+s:"")+" · DEMO"));}
+    const mi=el("td","num",m.min?String(m.min):"");const st=el("td","c");st.append(el("span","small"));
+    tr.append(ok,ber,dat,z,ms,mi,st);tb.append(tr);
+    if(target===m.id||(pops.has(m.id)&&pops.size===1))setTimeout(()=>tr.scrollIntoView({block:"nearest",behavior:reduce?"auto":"smooth"}),0);
+  });
+  const ms=MASS.filter(m=>m.rid===state.open);const dn=ms.filter(m=>state.done[m.id]).length;
+  $("#sbRight").textContent=resName(resById[state.open])+": "+dn+" von "+ms.length+" erledigt";
+}
+function renderStats(){
+  $("#kTaps").textContent=state.taps;$("#kVoice").textContent=state.vtaps;
+  $("#kMin").textContent=(state.secSaved/60).toFixed(1).replace(".",",");
+  $("#kShift").textContent="≈ "+Math.round(SHIFT_RES*SHIFT_MASS*(SEC_CLASSIC-SEC_VOICE)/60);
+  $("#assume").textContent="Annahmen für die Hochrechnung: klassisch etwa "+SEC_CLASSIC+" Sekunden pro Maßnahme (Zeile antippen, Erledigung öffnen, Felder ausfüllen, Erledigt !!), per Sprache etwa "+SEC_VOICE+" Sekunden; "+SHIFT_RES+" Bewohner mit je "+SHIFT_MASS+" Maßnahmen im Frühdienst. Schätzung, keine Messung.";
+}
+function renderLog(){const l=$("#log");l.replaceChildren();state.log.slice().reverse().forEach(t=>l.append(el("div",null,t)));}
+function renderAll(pop,target){renderHead();renderFilters();renderRows(pop,target);renderStats();renderLog();}
+function say(main,parts){
+  $("#dkA").textContent=main;const s=$("#dkS");s.replaceChildren();
+  (parts||[]).forEach(p=>{if(typeof p==="string")s.append(document.createTextNode(p));else s.append(el("q",null,p.q));});
+  $("#sbLeft").textContent=main;
+}
+function sizeDock(){document.documentElement.style.setProperty("--dockh",$("#dock").offsetHeight+"px");}
+window.addEventListener("resize",sizeDock);
+
+// ---------- Erledigungs-Fenster ----------
+async function typeInto(node,text){
+  node.classList.add("on");
+  if(reduce)node.textContent=text;else{node.textContent="";for(const ch of String(text)){node.textContent+=ch;await sleep(16);}}
+  node.classList.remove("on");
+}
+async function tick(node){node.classList.add("on");await sleep(reduce?0:180);node.querySelector("i").textContent="✓";await sleep(reduce?0:120);node.classList.remove("on");}
+const chk=label=>{const c=el("span","chk");c.append(el("i"),document.createTextNode(label));return c;};
+const fld=(cls)=>el("span","fld"+(cls?" "+cls:""));
+function buildExtra(m,it){
+  // liefert eine Liste von Schritten [{node, kind, value}]
+  const body=$("#mwExtraBody");body.replaceChildren();const steps=[];
+  const row=(label,node)=>{body.append(el("span",null,label),node);return node;};
+  const v=it.v;let title=null;
+  if(m.typ==="trinken"||m.typ==="kuk"||m.typ==="essen"){
+    title=m.typ==="essen"?"Mahlzeit / Einfuhr":"Einfuhrprotokoll";
+    const c=chk("Getränk abgelehnt");body.append(el("span",null,""),c);if(v.abgelehnt)steps.push({node:c,kind:"check"});
+    const g=row("Getränk:",fld("sel"));if(v.getraenk)steps.push({node:g,kind:"text",value:v.getraenk});
+    const ml=row("Einfuhr / ml:",fld());if(v.menge)steps.push({node:ml,kind:"text",value:String(v.menge)});
+    if(m.typ!=="trinken"){
+      if(m.typ==="kuk"){const sp=row("Speise:",fld());if(v.speise)steps.push({node:sp,kind:"text",value:v.speise});}
+      const po=row("Portion:",fld("sel"));if(v.portion)steps.push({node:po,kind:"text",value:v.portion});
+    }
+  } else if(m.typ==="bz"){
+    title="Blutzucker";
+    const w=row("Wert (mg/dl):",fld());if(v.wert)steps.push({node:w,kind:"text",value:v.wert.replace(" mg/dl","")});
+    const i=row("Insulin (IE):",fld());if(v.insulin)steps.push({node:i,kind:"text",value:v.insulin});
+  } else if(m.typ==="rr"){
+    title="Vitalwerte";
+    const w=row("RR (mmHg):",fld());if(v.rr)steps.push({node:w,kind:"text",value:v.rr.replace(" mmHg","")});
+    const p=row("Puls:",fld());if(v.puls)steps.push({node:p,kind:"text",value:String(v.puls)});
+  } else if(m.typ==="ausscheidung"){
+    title="Ausscheidungsart";
+    const line=el("span","full");const co=chk("Ohne Ausscheidung"),cu=chk("Urin"),cs=chk("Stuhlgang"),cd=chk("Durchfall");line.append(co,cu,cs,cd);body.append(line);
+    [[v.ohne,co],[v.urin,cu],[v.stuhl,cs],[v.durchfall,cd]].forEach(([b,n])=>{if(b)steps.push({node:n,kind:"check"});});
+    const a=row("Inkontinenzartikel:",fld("sel"));if(v.artikel)steps.push({node:a,kind:"text",value:v.artikel});
+    const inf=row("Info:",fld());inf.style.minHeight="46px";if(v.info)steps.push({node:inf,kind:"text",value:v.info});
+  } else if(m.typ==="bewegung"){
+    title="Bewegung";
+    const p=row("neue / geplante Position / Bewegung:",fld("sel"));steps.push({node:p,kind:"text",value:v.position||"Positionswechsel"});
+  } else if(m.typ==="med"){
+    title="Gleichzeitig abzeichnen";
+    const others=MASS.filter(o=>o.rid===m.rid&&o.typ==="med"&&o.zeit===m.zeit&&o.id!==m.id&&!state.done[o.id]);
+    if(others.length){
+      const list=el("div","mlist full");list.append(el("div",null,"Maßnahme"));
+      others.forEach(o=>{const r=el("div");const c=chk(o.text.split("\n")[0]);r.append(c);list.append(r);if((v.mitMed||[]).includes(o.id))steps.push({node:c,kind:"check"});});
+      body.append(list);
+    } else title=null;
+  }
+  $("#mwExtra").hidden=!title;$("#mwExtraT").textContent=title||"";
+  return steps;
+}
+async function openAndFill(it){
+  const m=byId[it.mid];const r=resById[m.rid];
+  state.open=r.id;renderAll(null,m.id);
+  await sleep(reduce?30:300);
+  $("#mwDesc").textContent=m.text;
+  $("#gD").textContent=fmt(today);$("#gT").textContent=m.zeit;
+  $("#eD").textContent=fmt(today);$("#eT").textContent="";$("#hdz").textContent="";$("#aufw").textContent="0";
+  $("#mwOk").classList.remove("press");$("#mwNo").classList.remove("press");
+  const steps=buildExtra(m,it);
+  $("#mwin").hidden=false;await sleep(reduce?30:300);
+  await typeInto($("#eT"),it.v.uhrzeit);
+  if(m.min)await typeInto($("#aufw"),String(m.min));
+  for(const s of steps){if(s.kind==="check")await tick(s.node);else await typeInto(s.node,s.value);}
+  const btn=it.status==="erledigt"?$("#mwOk"):$("#mwNo");
+  await sleep(reduce?30:250);btn.classList.add("press");await sleep(reduce?30:380);
+  $("#mwin").hidden=true;
+}
+function commit(it,src){
+  const m=byId[it.mid];
+  state.lastBatch.push({mid:m.id,prev:state.done[m.id]||null});
+  state.done[m.id]={status:it.status,v:it.v};
+  state.log.push(now()+"  DEMO  "+(it.status==="erledigt"?"Erledigt":"Nicht erledigt")+" ("+src+"): "+resName(resById[m.rid])+" · "+m.titel+" · "+it.v.uhrzeit+(summary(it.v)?" · "+summary(it.v):""));
+  state.taps+=3+Math.min(6,Object.keys(it.v).length);state.secSaved+=SEC_CLASSIC-SEC_VOICE;
+}
+async function execute(items){
+  for(const it of items){
+    await openAndFill(it);
+    commit(it,"Sprache");
+    const extra=(it.v.mitMed||[]).map(id=>({mid:id,status:it.status,v:{uhrzeit:it.v.uhrzeit,plan:it.status==="erledigt",bemerkung:it.status==="nicht"?it.v.bemerkung:null}}));
+    extra.forEach(x=>commit(x,"gleichzeitig abgezeichnet"));
+    renderAll([it.mid].concat(extra.map(x=>x.mid)));
+    await sleep(reduce?30:300);
+  }
+}
+async function bulkTick(items){
+  for(const it of items){commit(it,"wie geplant");state.open=byId[it.mid].rid;renderAll([it.mid]);await sleep(reduce?0:140);}
+}
+
+// ---------- Verstehen ----------
+const DRINKS=["kaffee","tee","wasser","saft","apfelsaft","orangensaft","milch","kakao","sprudel","schorle","apfelschorle","limo","limonade","brühe","buttermilch","malzkaffee","cola"];
+const FOODS=["kuchen","torte","keks","kekse","obst","joghurt","pudding","brot","brötchen","waffel","waffeln","zwieback","quark"];
+const cap=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
+const NAMEWORDS=new RegExp("\\b(frau|herr|zimmer|bei|"+RES.map(r=>r.nach+"|"+r.vor).join("|").toLowerCase()+")\\b","g");
+const clean=s=>cap(s.replace(NAMEWORDS,"").replace(/\s+/g," ").trim());
+const NUMW={eins:1,ein:1,eine:1,einer:1,zwei:2,drei:3,vier:4,"fünf":5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,"zwölf":12,dreizehn:13,vierzehn:14,"fünfzehn":15,sechzehn:16,siebzehn:17,achtzehn:18,neunzehn:19,zwanzig:20};
+const NEG=/\b(nicht|abgelehnt|verweigert|wollte nicht|kein|keine)\b/;
+function parseTime(t){const x=t.match(/\b(?:um\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*uhr\b/)||t.match(/\bum\s+(\d{1,2})(?:[:.](\d{2}))?\b/);
+  if(!x)return null;const h=+x[1];if(h>23)return null;return String(h).padStart(2,"0")+":"+(x[2]||"00");}
+function parsePortion(t){
+  if(/\b(abgelehnt|verweigert|nichts gegessen|gar nicht)\b/.test(t))return "abgelehnt";
+  if(/\b(ganze|ganz|komplett|alles|vollständig|aufgegessen)\b/.test(t))return "ganze Portion";
+  if(/\b(dreiviertel|drei viertel)\b/.test(t))return "3/4 Portion";
+  if(/\b(halbe|hälfte|halb)\b/.test(t))return "1/2 Portion";
+  if(/\b(viertel|wenig|bisschen|kaum)\b/.test(t))return "1/4 Portion";
+  return null;
+}
+function parseMl(t){const x=t.match(/(\d+(?:[.,]\d+)?)\s*(ml|milliliter|liter|l\b|tassen?|becher|gläser|glas)/);if(!x)return null;
+  let v=parseFloat(x[1].replace(",","."));if(/^(l|liter)/.test(x[2]))v*=1000;if(/tasse/.test(x[2]))v*=150;if(/becher|glas|gläser/.test(x[2]))v*=200;return Math.round(v);}
+function parseDrink(t){const d=DRINKS.find(d=>new RegExp("(^|[^a-zäöü])"+d+"([^a-zäöü]|$)").test(t));return d?cap(d):null;}
+function parseFood(t){const f=FOODS.find(f=>new RegExp("(^|[^a-zäöü])"+f+"([^a-zäöü]|$)").test(t));return f?cap(f):null;}
+function parseBZ(t){
+  const x=t.match(/(?:blutzucker|bz|zucker)\D{0,20}?(\d{2,3})/);const wert=x?x[1]+" mg/dl":null;let insulin=null;
+  if(/(kein(e|en)? insulin|ohne insulin|nicht gespritzt|nichts gespritzt|keine einheiten|nicht nötig)/.test(t))insulin="kein Insulin";
+  else{const y=t.match(/(\d{1,2}|[a-zäöü]+)\s*(?:einheiten|einheit|ie)\b/);if(y){const n=/^\d+$/.test(y[1])?+y[1]:NUMW[y[1]];if(n)insulin=n+" IE";}}
+  return {wert,insulin};
+}
+function parseAus(t){
+  const v={};
+  if(/(keine|ohne) ausscheidung/.test(t))v.ohne=true;
+  if(/(urin|wasser gelassen|eingenässt|uriniert|pipi)/.test(t))v.urin=true;
+  if(/stuhl/.test(t))v.stuhl=true;
+  if(/durchfall/.test(t))v.durchfall=true;
+  const a=t.match(/(vorlage|pants|windel|einlage|netzhose|tudk|katheter)/);if(a)v.artikel={vorlage:"Vorlage + Netzschlüpfer",pants:"Pants",windel:"Inkontinenzhose",einlage:"Einlage",netzhose:"Netzschlüpfer",tudk:"TUDK, Beutel geleert",katheter:"TUDK, Beutel geleert"}[a[1]];
+  return v;
+}
+function parsePos(t){
+  if(/rücken/.test(t))return "Rückenlage";
+  if(/links/.test(t))return "30° Seitenlage links";
+  if(/rechts/.test(t))return "30° Seitenlage rechts";
+  if(/mikro/.test(t))return "Mikrobewegung";
+  if(/rollstuhl/.test(t))return "Mobilisation in den Rollstuhl";
+  return "Positionswechsel";
+}
+const hasKw=(m,t)=>m.kw.some(k=>t.includes(k));
+function segments(text,forceRid){
+  const raw=" "+text.toLowerCase()+" ";
+  if(forceRid)return [{rid:forceRid,text:raw}];
+  const hits=[];RES.forEach(r=>{[r.nach.toLowerCase(),"zimmer "+r.zin,"zi "+r.zin,r.vor.toLowerCase()].forEach(k=>{let i=raw.indexOf(k);while(i>=0){hits.push({pos:i,rid:r.id});i=raw.indexOf(k,i+1);}});});
+  hits.sort((a,b)=>a.pos-b.pos);
+  const segs=[];let cur={rid:state.open,start:0};
+  hits.forEach(h=>{if(h.rid!==cur.rid){segs.push({rid:cur.rid,text:raw.slice(cur.start,h.pos)});cur={rid:h.rid,start:h.pos};}});
+  segs.push({rid:cur.rid,text:raw.slice(cur.start)});
+  return segs.filter(s=>s.text.trim());
+}
+function localMatch(text,forceRid){
+  const out=[];
+  segments(text,forceRid).forEach(sg=>{
+    const t=sg.text;const ms=MASS.filter(m=>m.rid===sg.rid);
+    const clauses=t.split(/[,.;]|\bund\b|\bsowie\b/).map(c=>c.trim()).filter(Boolean);
+    const clauseOf=m=>clauses.find(c=>hasKw(m,c))||t;
+    const used=new Set();
+    const firstOpen=typ=>ms.find(m=>m.typ===typ&&!state.done[m.id]&&hasKw(m,t));
+    const meal=ms.find(m=>m.typ==="kuk"&&hasKw(m,t))||ms.find(m=>m.typ==="essen"&&!state.done[m.id]&&hasKw(m,t));
+    const drinkGoesToMeal=meal&&(meal.typ==="kuk"||clauses.some(c=>hasKw(meal,c)&&(parseDrink(c)||parseMl(c))));
+    ms.forEach(m=>{
+      if(used.has(m.id))return;
+      const c=clauseOf(m);let hit=hasKw(m,t);
+      if(m.typ==="trinken")hit=!drinkGoesToMeal&&(hit||(parseMl(t)!=null&&parseDrink(t)!=null));
+      if(m.typ==="bz"||m.typ==="med"){if(m!==firstOpen(m.typ))return;}
+      if(m.typ==="kuk"&&m!==meal)return;
+      if(!hit)return;
+      const v={uhrzeit:parseTime(c)||(m.typ==="trinken"?(parseTime(t)||now()):planTime(m))};
+      let status=NEG.test(c)?"nicht":"erledigt";
+      if(m.typ==="trinken"||m.typ==="kuk"||m.typ==="essen"){
+        const src=m.typ==="trinken"?t:(m===meal&&drinkGoesToMeal?t:c);
+        v.getraenk=parseDrink(src);v.menge=parseMl(src);
+        if(/(getränk|trinken).{0,12}(abgelehnt|verweigert)|nichts getrunken|wollte nichts trinken/.test(src)){v.abgelehnt=true;v.bemerkung="Getränk abgelehnt";}
+        if(m.typ!=="trinken"){v.portion=parsePortion(m.typ==="kuk"?t:c);if(m.typ==="kuk")v.speise=parseFood(t);
+          if(v.portion==="abgelehnt"){v.bemerkung=clean(c);}status="erledigt";}
+        else status=v.abgelehnt?"erledigt":"erledigt";
+      }
+      if(m.typ==="bz"){Object.assign(v,parseBZ(t));status="erledigt";}
+      if(m.typ==="rr"){const x=t.match(/(\d{2,3})\s*(?:zu|\/|:|über)\s*(\d{2,3})/);if(x)v.rr=x[1]+"/"+x[2]+" mmHg";const p=t.match(/puls\D{0,10}(\d{2,3})/);if(p)v.puls=p[1];status="erledigt";}
+      if(m.typ==="ausscheidung"){Object.assign(v,parseAus(t));status="erledigt";}
+      if(m.typ==="bewegung"){v.position=parsePos(t);status=NEG.test(c)?"nicht":"erledigt";}
+      if(m.typ==="med"){v.mitMed=ms.filter(o=>o.typ==="med"&&o.zeit===m.zeit&&o.id!==m.id&&!state.done[o.id]).map(o=>o.id);v.mitMed.forEach(id=>used.add(id));}
+      if(status==="nicht"&&!v.bemerkung)v.bemerkung=clean(c);
+      out.push({mid:m.id,status,v});used.add(m.id);
+    });
+  });
+  return out;
+}
+
+// ---------- Claude (falls verfügbar) ----------
+const FIELD_DOC={trinken:"getraenk, menge (Zahl ml), abgelehnt (true/false)",kuk:"getraenk, menge (Zahl ml), speise, portion",essen:"portion, getraenk, menge",bz:"wert (\"142 mg/dl\"), insulin (\"4 IE\" oder \"kein Insulin\")",rr:"rr (\"135/85 mmHg\"), puls",ausscheidung:"ohne, urin, stuhl, durchfall (true/false), artikel, info",bewegung:"position (Positionswechsel, Rückenlage, 30° Seitenlage links, 30° Seitenlage rechts, Mikrobewegung, Mobilisation in den Rollstuhl)",med:"keine (alle Medikamente derselben Uhrzeit werden automatisch mit abgezeichnet)",einfach:"keine"};
+async function claudeMatch(text){
+  const plan=RES.map(r=>({bewohner:resName(r)+", Zimmer "+r.zin,massnahmen:MASS.filter(m=>m.rid===r.id).map(m=>({id:m.id,titel:m.titel,geplant:m.zeit,offen:!state.done[m.id],felder:FIELD_DOC[m.typ]}))}));
+  const prompt=["Eine Pflegekraft diktiert, was sie erledigt hat (stationäre Pflege). Der Text kommt aus einer Spracherkennung und kann Hörfehler enthalten.",
+    "Maßnahmenplan:",JSON.stringify(plan),
+    "Bewohner, falls kein Name fällt: "+resName(resById[state.open])+". Aktuelle Uhrzeit: "+now()+".",
+    "Gesagter Text: \""+text+"\"",
+    "Regeln: Nur Maßnahmen, die gesagt wurden, und nur IDs aus dem Plan; bei mehreren gleichartigen die erste offene. Nichts erfinden, Werte genau übernehmen. uhrzeit \"HH:MM\" nur wenn gesagt. status \"erledigt\" oder \"nicht\" (nicht durchgeführt oder abgelehnt; Mahlzeit abgelehnt ist erledigt mit portion \"abgelehnt\"). bemerkung nur bei Abweichungen. Bei Medikamenten nur eine ID der Uhrzeit nennen. Getränke bei Kaffee und Kuchen oder einer Mahlzeit dort eintragen, nicht zusätzlich im Einfuhrprotokoll.",
+    "Antworte nur mit JSON: {\"items\":[{\"id\":\"r1-kuk\",\"status\":\"erledigt\",\"v\":{\"uhrzeit\":null,\"getraenk\":\"Kaffee\",\"menge\":200,\"speise\":\"Kuchen\",\"portion\":\"ganze Portion\",\"bemerkung\":null}}]}"].join("\n");
+  const res=await sample.json(prompt,{modelTier:"default"});
+  const out=[];const seen=new Set();
+  const STR=["getraenk","speise","portion","wert","insulin","rr","puls","artikel","info","position","bemerkung"],BOOL=["abgelehnt","ohne","urin","stuhl","durchfall"];
+  (Array.isArray(res&&res.items)?res.items:[]).forEach(x=>{
+    if(!x||typeof x.id!=="string"||!byId[x.id]||seen.has(x.id))return;seen.add(x.id);
+    const m=byId[x.id];const src=x.v&&typeof x.v==="object"?x.v:{};const v={};
+    STR.forEach(k=>{if(src[k]!=null&&src[k]!=="")v[k]=String(src[k]).slice(0,80);});
+    BOOL.forEach(k=>{if(src[k]===true)v[k]=true;});
+    if(src.menge!=null&&Number.isFinite(+src.menge))v.menge=Math.round(+src.menge);
+    v.uhrzeit=/^\d{2}:\d{2}$/.test(src.uhrzeit||"")?src.uhrzeit:(m.typ==="trinken"?now():planTime(m));
+    if(m.typ==="bewegung"&&!v.position)v.position="Positionswechsel";
+    if(m.typ==="med"){v.mitMed=MASS.filter(o=>o.rid===m.rid&&o.typ==="med"&&o.zeit===m.zeit&&o.id!==m.id&&!state.done[o.id]).map(o=>o.id);v.mitMed.forEach(id=>seen.add(id));}
+    out.push({mid:m.id,status:x.status==="nicht"?"nicht":"erledigt",v});
+  });
+  return out;
+}
+
+// ---------- Alles wie geplant, außer … ----------
+async function allAsPlanned(text){
+  const t=" "+text.toLowerCase()+" ";
+  const r=RES.find(x=>t.includes(x.nach.toLowerCase())||t.includes("zimmer "+x.zin))||resById[state.open];
+  state.open=r.id;
+  const sp=t.split(/\b(?:außer|ausser|bis auf|aber|nur)\b/);
+  const exText=sp.slice(1).join(" , ");
+  let ex=exText.trim()?localMatch(exText,r.id):[];
+  // Ausnahme ohne Wert = nicht durchgeführt
+  ex=ex.map(it=>{const m=byId[it.mid];const k=Object.keys(it.v).filter(k=>!["uhrzeit","mitMed","bemerkung"].includes(k)&&it.v[k]);
+    if(it.status==="erledigt"&&!k.length&&!["med","einfach"].includes("x")&&!(m.typ==="bewegung")){it.status="nicht";it.v.bemerkung=it.v.bemerkung||"nicht durchgeführt";}
+    if(m.typ==="bewegung"&&!/(links|rechts|rücken|mikro|rollstuhl)/.test(exText)){it.status="nicht";it.v.bemerkung=it.v.bemerkung||"nicht durchgeführt";delete it.v.position;}
+    return it;});
+  const exIds=new Set(ex.flatMap(it=>[it.mid].concat(it.v.mitMed||[])));
+  const open=MASS.filter(m=>m.rid===r.id&&!state.done[m.id]&&!exIds.has(m.id));
+  const skipped=open.filter(m=>NEEDS_VALUE.has(m.typ));
+  const plan=open.filter(m=>!NEEDS_VALUE.has(m.typ)).map(m=>({mid:m.id,status:"erledigt",v:{uhrzeit:planTime(m),plan:true}}));
+  state.lastBatch=[];
+  say("Alles wie geplant: "+resName(r)+" …",[plan.length+" Maßnahmen auf einmal, "+ex.length+" Abweichung(en) im Fenster."]);
+  await bulkTick(plan);
+  await execute(ex);
+  state.vtaps+=1;renderStats();
+  const parts=[plan.length+" wie geplant abgehakt"];if(ex.length)parts.push(ex.length+" Abweichung(en) dokumentiert");
+  say(resName(r)+": "+parts.join(", ")+".",skipped.length?["Offen, weil ein Wert fehlt: "+skipped.map(m=>m.titel).join(", ")+". Sag zum Beispiel ",{q:skipped[0].typ==="bz"?"Blutzucker 140, kein Insulin":skipped[0].typ==="rr"?"Blutdruck 130 zu 80":"Tee 200 ml getrunken"},"."]:["Falsch? Sag ",{q:"Rückgängig"},"."]);
+}
+
+// ---------- Befehle ----------
+const norm=s=>s.toLowerCase().replace(/[!?.,;:„“"]/g," ").replace(/\s+/g," ").trim();
+function findRes(p){const ph=norm(p);return RES.find(r=>ph.includes(r.nach.toLowerCase())||ph.includes(r.zin));}
+function undo(){
+  if(!state.lastBatch.length){say("Es gibt nichts zum Zurücknehmen.");return;}
+  state.lastBatch.forEach(b=>{if(b.prev)state.done[b.mid]=b.prev;else delete state.done[b.mid];state.log.push(now()+"  DEMO  Zurückgenommen: "+resName(resById[byId[b.mid].rid])+" · "+byId[b.mid].titel);});
+  const n=state.lastBatch.length;state.lastBatch=[];say(n===1?"1 Eintrag zurückgenommen.":n+" Einträge zurückgenommen.");renderAll();
+}
+function command(raw){
+  const t=norm(raw);if(!t)return true;
+  if(/^(rückgängig|rueckgaengig|zurück)\b/.test(t)){undo();return true;}
+  const wie=t.match(/^(wie weit|was fehlt|was ist offen|was ist noch offen)(.*)$/);
+  if(wie){const r=findRes(wie[2])||resById[state.open];state.open=r.id;renderAll();const open=MASS.filter(m=>m.rid===r.id&&!state.done[m.id]);
+    say(open.length?resName(r)+": offen sind "+open.map(m=>m.titel).join(", ")+".":resName(r)+": alles erledigt.");return true;}
+  const zeig=t.match(/^(zeig|zeige|öffne|oeffne)(.*)$/);
+  if(zeig){const r=findRes(zeig[2]);if(r){state.open=r.id;renderAll();say(resName(r)+" geöffnet.");return true;}}
+  return false;
+}
+let busy=false;
+async function handle(text){
+  text=(text||"").trim();if(!text||busy)return;
+  clearTimeout(typeTimer);$("#input").value="";
+  if(command(text))return;
+  busy=true;
+  if(/\b(alles|rest|restliche)\b.{0,25}\b(wie geplant|nach plan|planmäßig|planmaessig|gemacht|erledigt)\b/i.test(text)){
+    try{await allAsPlanned(text);}finally{busy=false;}return;
+  }
+  say("Ich trage ein …",[{q:text}]);
+  state.lastBatch=[];
+  let items=[];
+  if(sample){try{items=await claudeMatch(text);}catch(e){items=localMatch(text);}}else items=localMatch(text);
+  if(!items.length){busy=false;say("Keine passende offene Maßnahme gefunden.",["Zum Beispiel: ",{q:"Alles wie geplant, außer Mittagessen halbe Portion"},"."]);return;}
+  await execute(items);state.vtaps+=1;renderStats();
+  busy=false;
+  say(items.length===1?"Eingetragen und abgehakt.":items.length+" Maßnahmen eingetragen und abgehakt.",["Falsch? Sag ",{q:"Rückgängig"},"."]);
+}
+
+$("#go").onclick=()=>handle($("#input").value);
+$("#input").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();handle($("#input").value);}});
+$("#undoBtn").onclick=undo;
+
+// ---------- Tippen ----------
+let typeTimer=null;
+$("#input").addEventListener("input",()=>{clearTimeout(typeTimer);typeTimer=setTimeout(()=>{const t=$("#input").value.trim();if(t&&document.activeElement===$("#input"))handle(t);},2600);});
+renderAll();sizeDock();
+say("Aufs Mikrofon tippen und sagen, was du gemacht hast.",["Zum Beispiel: ",{q:"Alles wie geplant, außer Mittagessen halbe Portion"},"."]);
+// ---------- Ein-Tipp-Mikrofon: Aufnahme im Browser + Whisper auf dem Gerät ----------
+const MODELS={genau:"Xenova/whisper-base",schnell:"Xenova/whisper-tiny"};
+let modelKey="genau";try{modelKey=localStorage.getItem("sa-model")||"genau";}catch(e){}
+let asr=null,asrLoading=null,asrFor=null;
+function setLoad(txt,pct){const b=$("#loadbar");b.hidden=!txt;$("#loadtxt").textContent=txt||"";$("#loadfill").style.width=(pct||0)+"%";}
+function loadASR(){
+  if(asr&&asrFor===modelKey)return Promise.resolve(asr);
+  if(asrLoading&&asrFor===modelKey)return asrLoading;
+  asrFor=modelKey;asr=null;
+  const files={};
+  asrLoading=(async()=>{
+    setLoad("Spracherkennung wird geladen (einmalig) …",2);
+    const T=await import("https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2");
+    T.env.allowLocalModels=false;
+    const p=await T.pipeline("automatic-speech-recognition",MODELS[modelKey],{quantized:true,progress_callback:e=>{
+      if(e.status==="progress"&&e.file){files[e.file]={l:e.loaded||0,t:e.total||0};
+        const L=Object.values(files).reduce((a,f)=>a+f.l,0),Tt=Object.values(files).reduce((a,f)=>a+f.t,0);
+        if(Tt)setLoad("Spracherkennung wird geladen (einmalig): "+Math.round(L/1e6)+" von "+Math.round(Tt/1e6)+" MB",Math.round(L/Tt*100));}
+    }});
+    asr=p;setLoad("");$("#engineChip").textContent="Erkennung: auf dem Gerät ("+modelKey+")";
+    return p;
+  })().catch(e=>{asrLoading=null;setLoad("");say("Spracherkennung konnte nicht geladen werden.",["Prüfe die Internetverbindung. Tippen geht trotzdem."]);throw e;});
+  return asrLoading;
+}
+let rec=null;
+async function startRec(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say("Dieser Browser gibt kein Mikrofon frei.",["Die Seite muss über https geöffnet werden."]);return;}
+  let stream;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
+  catch(e){say("Mikrofon nicht freigegeben.",["Erlaube das Mikrofon für diese Seite (Schloss-Symbol in der Adresszeile)."]);return;}
+  const AC=window.AudioContext||window.webkitAudioContext;const ctx=new AC();
+  const src=ctx.createMediaStreamSource(stream);const proc=ctx.createScriptProcessor(4096,1,1);
+  const chunks=[];let floor=null,spoke=false,lastVoice=0,t0=performance.now();
+  rec={stream,ctx,proc,chunks,stop:null};
+  const finish=()=>{if(!rec||rec.done)return;rec.done=true;proc.disconnect();src.disconnect();stream.getTracks().forEach(t=>t.stop());$("#mic").classList.remove("live");
+    const r=rec;rec=null;transcribe(r.chunks,ctx.sampleRate,spoke).finally(()=>ctx.close());};
+  rec.stop=finish;
+  proc.onaudioprocess=e=>{
+    const d=e.inputBuffer.getChannelData(0);chunks.push(new Float32Array(d));
+    let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];const rms=Math.sqrt(s/d.length);const t=performance.now();
+    if(floor===null||t-t0<400){floor=floor===null?rms:Math.min(floor*0.9+rms*0.1,floor+0.002);return;}
+    const thr=Math.max(0.012,floor*3);
+    if(rms>thr){spoke=true;lastVoice=t;}
+    $("#lvl").style.transform="scaleX("+Math.min(1,rms/0.15)+")";
+    if(spoke&&t-lastVoice>1400)finish();
+    if(!spoke&&t-t0>8000)finish();
+    if(t-t0>25000)finish();
+  };
+  src.connect(proc);proc.connect(ctx.destination);
+  $("#mic").classList.add("live");say("Ich höre zu …",["Sprich jetzt. Wenn du still bist, wird es eingetragen."]);
+}
+async function to16k(chunks,sr){
+  const n=chunks.reduce((a,c)=>a+c.length,0);const all=new Float32Array(n);let o=0;chunks.forEach(c=>{all.set(c,o);o+=c.length;});
+  if(sr===16000)return all;
+  const off=new OfflineAudioContext(1,Math.ceil(n*16000/sr),16000);const buf=off.createBuffer(1,n,sr);buf.copyToChannel(all,0);
+  const s=off.createBufferSource();s.buffer=buf;s.connect(off.destination);s.start();const out=await off.startRendering();return out.getChannelData(0);
+}
+const HALLU=/(untertitel|amara|copyright|vielen dank für(s)? zuschauen|bis zum nächsten mal|swr|zdf)/i;
+async function transcribe(chunks,sr,spoke){
+  if(!spoke){say("Nichts gehört. Nochmal aufs Mikrofon tippen.");return;}
+  say("Ich verstehe …",["Die Spracherkennung läuft auf deinem Gerät."]);
+  try{
+    const audio=await to16k(chunks,sr);
+    const p=await loadASR();
+    const r=await p(audio,{language:"german",task:"transcribe",chunk_length_s:30});
+    const text=(r&&r.text||"").trim();
+    if(!text||HALLU.test(text)){say("Nicht verstanden. Bitte nochmal.");return;}
+    $("#input").value=text;handle(text);
+  }catch(e){say("Die Spracherkennung hat nicht geklappt.",["Tippen geht trotzdem."]);}
+}
+$("#mic").onclick=()=>{if(busy)return;if(rec){rec.stop();return;}loadASR().catch(()=>{});startRec();};
+$("#modelSel").value=modelKey;
+$("#modelSel").onchange=e=>{modelKey=e.target.value;try{localStorage.setItem("sa-model",modelKey);}catch(_){}asrLoading=null;asr=null;loadASR().catch(()=>{});};
+// Modell schon beim Öffnen laden, damit der erste Satz schnell geht
+loadASR().catch(()=>{});
+})();
+</script>
+</body>
+</html>
