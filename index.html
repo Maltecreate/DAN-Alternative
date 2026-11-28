@@ -195,7 +195,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffd54a;outline-offse
   <div class="demo-note"><span><b>Demo mit erfundenen Bewohnern.</b> Nachbau zur Veranschaulichung, nicht mit DAN Touch verbunden.</span><span>Aufs Mikrofon tippen, sagen was du gemacht hast. Oder: „Alles wie geplant, außer …“</span></div>
 
   <div class="loadbar" id="loadbar" hidden><span id="loadtxt"></span><div class="bar"><i id="loadfill"></i></div></div>
-  <div class="setline"><label for="modelSel">Spracherkennung:</label><select id="modelSel"><option value="kb">Tastatur-Mikrofon (SwiftKey) – empfohlen</option><option value="schnell">Auf dem Gerät, klein (langsam, ungenau)</option><option value="genau">Auf dem Gerät, groß (sehr langsam)</option></select></div>
+  <div class="setline"><label for="modelSel">Spracherkennung:</label><select id="modelSel"><option value="browser">Browser-Erkennung (ein Tipp, ohne Einrichtung)</option><option value="eleven">ElevenLabs (ein Tipp, braucht Schlüssel)</option><option value="kb">Tastatur-Mikrofon (SwiftKey)</option><option value="schnell">Auf dem Gerät, klein (langsam, ungenau)</option><option value="genau">Auf dem Gerät, groß (sehr langsam)</option></select><span id="keyBox" hidden><input id="elKey" type="password" autocomplete="off" placeholder="ElevenLabs API-Schlüssel" style="font:inherit;padding:4px 6px;border-radius:6px;border:1px solid #bbb;width:14em"> <button id="elSave" type="button" style="font:inherit;padding:4px 10px;border-radius:6px">Speichern</button></span></div>
   <div class="app" aria-label="Nachgebaute DAN-Touch-Ansicht">
     <div class="titlebar"><span>DAN Touch (Nachbau) · Seniorenwohnanlage Musterhaus · Benutzer: DEMO</span><span>— ▢ ✕</span></div>
     <div class="menubar"><span>Datei</span><span>Bewohner</span><span>Listen und Statistiken</span><span>Extras</span><span>Hilfe</span></div>
@@ -740,10 +740,12 @@ renderAll();sizeDock();
 say("Aufs Mikrofon tippen und sagen, was du gemacht hast.",["Zum Beispiel: ",{q:"Alles wie geplant, außer Mittagessen halbe Portion"},"."]);
 // ---------- Ein-Tipp-Mikrofon: Aufnahme im Browser + Whisper auf dem Gerät ----------
 const MODELS={genau:"Xenova/whisper-base",schnell:"Xenova/whisper-tiny"};
-let modelKey="kb";try{const v=localStorage.getItem("sa-model2");if(v)modelKey=v;}catch(e){}
+const SRC=window.SpeechRecognition||window.webkitSpeechRecognition;
+let modelKey=SRC?"browser":"eleven";try{const v=localStorage.getItem("sa-model3");if(v&&(v!=="browser"||SRC))modelKey=v;}catch(e){}
 let asr=null,asrLoading=null,asrFor=null;
 function setLoad(txt,pct){const b=$("#loadbar");b.hidden=!txt;$("#loadtxt").textContent=txt||"";$("#loadfill").style.width=(pct||0)+"%";}
 function loadASR(){
+  if(modelKey==="eleven")return Promise.resolve(elevenASR);
   if(modelKey==="kb")return Promise.reject(new Error("kb"));
   if(asr&&asrFor===modelKey)return Promise.resolve(asr);
   if(asrLoading&&asrFor===modelKey)return asrLoading;
@@ -763,6 +765,16 @@ function loadASR(){
   })().catch(e=>{asrLoading=null;setLoad("");say("Spracherkennung konnte nicht geladen werden.",["Prüfe die Internetverbindung. Tippen geht trotzdem."]);throw e;});
   return asrLoading;
 }
+let elKey="";try{elKey=localStorage.getItem("sa-elkey")||"";}catch(e){}
+function wav16(f){const b=new ArrayBuffer(44+f.length*2),v=new DataView(b);const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i));};
+  w(0,"RIFF");v.setUint32(4,36+f.length*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,f.length*2,true);
+  for(let i=0;i<f.length;i++){const x=Math.max(-1,Math.min(1,f[i]));v.setInt16(44+i*2,x<0?x*0x8000:x*0x7fff,true);}return new Blob([b],{type:"audio/wav"});}
+async function elevenASR(audio){
+  const fd=new FormData();fd.append("file",wav16(audio),"a.wav");fd.append("model_id","scribe_v1");fd.append("language_code","deu");fd.append("tag_audio_events","false");
+  const r=await fetch("https://api.elevenlabs.io/v1/speech-to-text",{method:"POST",headers:{"xi-api-key":elKey},body:fd});
+  if(r.status===401)throw new Error("key");
+  if(!r.ok)throw new Error("http "+r.status);
+  const j=await r.json();return {text:j.text||""};}
 let rec=null;
 async function startRec(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say("Dieser Browser gibt kein Mikrofon frei.",["Die Seite muss über https geöffnet werden."]);return;}
@@ -799,7 +811,7 @@ async function to16k(chunks,sr){
 const HALLU=/(untertitel|amara|copyright|vielen dank für(s)? zuschauen|bis zum nächsten mal|swr|zdf)/i;
 async function transcribe(chunks,sr,spoke){
   if(!spoke){say("Nichts gehört. Nochmal aufs Mikrofon tippen.");return;}
-  say("Ich verstehe …",["Die Spracherkennung läuft auf deinem Gerät."]);
+  say("Ich verstehe …",[modelKey==="eleven"?"Einen Moment.":"Die Spracherkennung läuft auf deinem Gerät."]);
   try{
     const audio=await to16k(chunks,sr);
     const p=await loadASR();
@@ -807,15 +819,27 @@ async function transcribe(chunks,sr,spoke){
     const text=(r&&r.text||"").trim();
     if(!text||HALLU.test(text)){say("Nicht verstanden. Bitte nochmal.");return;}
     $("#input").value=text;handle(text);
-  }catch(e){say("Die Spracherkennung hat nicht geklappt.",["Tippen geht trotzdem."]);}
+  }catch(e){if(e&&e.message==="key"){say("ElevenLabs-Schlüssel stimmt nicht.",["Oben neu eingeben und speichern."]);$("#keyBox").hidden=false;return;}say("Die Spracherkennung hat nicht geklappt.",["Prüfe das Internet. Tippen geht trotzdem."]);}
+}
+let bsr=null;
+function browserRec(){
+  if(bsr){try{bsr.stop();}catch(e){}return;}
+  const r=new SRC();bsr=r;r.lang="de-DE";r.interimResults=true;r.continuous=false;let txt="";
+  r.onstart=()=>{$("#mic").classList.add("live");say("Ich höre zu …",["Wenn du still bist, wird es eingetragen."]);};
+  r.onresult=e=>{txt="";for(const x of e.results)txt+=x[0].transcript;$("#input").value=txt;};
+  r.onerror=e=>{if(/not-allowed|service-not-allowed/.test(e.error))say("Mikrofon nicht freigegeben.",["Erlaube das Mikrofon für diese Seite."]);};
+  r.onend=()=>{$("#mic").classList.remove("live");bsr=null;const t=txt.trim();if(t)handle(t);};
+  try{r.start();}catch(e){bsr=null;}
 }
 function kbMic(){$("#input").focus();say("Jetzt aufs Mikrofon deiner Tastatur tippen und sprechen.",["Wenn du still bist, wird es von selbst eingetragen."]);}
-function setChip(){$("#engineChip").textContent=modelKey==="kb"?"Erkennung: Tastatur":"Erkennung: auf dem Gerät";}
-$("#mic").onclick=()=>{if(busy)return;if(modelKey==="kb"){kbMic();return;}if(rec){rec.stop();return;}loadASR().catch(()=>{});startRec();};
+function setChip(){$("#engineChip").textContent=modelKey==="kb"?"Erkennung: Tastatur":modelKey==="browser"?"Erkennung: Browser":modelKey==="eleven"?"Erkennung: ElevenLabs":"Erkennung: auf dem Gerät";$("#keyBox").hidden=!(modelKey==="eleven"&&!elKey);}
+$("#elSave").onclick=()=>{elKey=$("#elKey").value.trim();try{localStorage.setItem("sa-elkey",elKey);}catch(_){}$("#elKey").value="";setChip();say(elKey?"Schlüssel gespeichert. Jetzt aufs Mikrofon tippen.":"Kein Schlüssel eingegeben.");};
+$("#mic").onclick=()=>{if(busy)return;if(modelKey==="kb"){kbMic();return;}if(modelKey==="browser"){browserRec();return;}if(modelKey==="eleven"&&!elKey){$("#keyBox").hidden=false;$("#elKey").focus();say("Bitte erst oben den ElevenLabs-Schlüssel eingeben.");return;}if(rec){rec.stop();return;}loadASR().catch(()=>{});startRec();};
 $("#modelSel").value=modelKey;
-$("#modelSel").onchange=e=>{modelKey=e.target.value;try{localStorage.setItem("sa-model2",modelKey);}catch(_){}asrLoading=null;asr=null;setChip();if(modelKey!=="kb")loadASR().catch(()=>{});};
+$("#modelSel").onchange=e=>{modelKey=e.target.value;try{localStorage.setItem("sa-model3",modelKey);}catch(_){}asrLoading=null;asr=null;setChip();if(!["kb","eleven","browser"].includes(modelKey))loadASR().catch(()=>{});};
 // Modell schon beim Öffnen laden, damit der erste Satz schnell geht
-setChip();if(modelKey!=="kb")loadASR().catch(()=>{});
+if(!SRC){const o=$("#modelSel").querySelector('option[value="browser"]');o.disabled=true;o.textContent+=" – nicht in diesem Browser";}
+setChip();if(!["kb","eleven","browser"].includes(modelKey))loadASR().catch(()=>{});
 })();
 </script>
 </body>
